@@ -72,6 +72,7 @@
               llvmPackages.libclang
               llvmPackages.clang
               cbc
+              pkl
             ];
 
             env = {

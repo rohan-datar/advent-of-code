@@ -1,0 +1,20 @@
+module day1
+
+import "../lib.pkl"
+
+local input = lib.readLines(read("input"))
+
+local uniqueIds = input.toSet()
+
+local freqMap =
+  new Listing {
+    for (id in uniqueIds) {
+      Pair(id, input.count((i) -> i == id))
+    }
+  }
+    .toList()
+    .sortBy((id) -> id.value)
+
+p1 = freqMap.takeLast(3).fold(1, (acc, e) -> acc * e.key.toInt())
+
+p2 = freqMap.take(3).fold(1, (acc, e) -> acc * e.key.toInt())

@@ -1,0 +1,4 @@
+module lib
+
+function readLines(file: Resource): List<String> = file.text.split("\n")
+function readChars(file: Resource): List<String> = file.text.chars

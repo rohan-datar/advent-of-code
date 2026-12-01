@@ -3,3 +3,4 @@ puzzle.md
 input.txt
 .build
 target/
+.direnv

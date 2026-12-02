@@ -1,0 +1,58 @@
+module day2
+
+import "../lib.pkl"
+
+local input = lib.readChars(read("./input")).filter((c) -> c != "\n")
+// local example = "rybryb"
+// local input = example.chars
+
+local const pattern = List("r", "o", "y", "g", "b", "v")
+local const mod = pattern.length
+
+local function distanceToTarget(targetChar: Char, currentChar: Char): Int =
+  let (current = pattern.indexOf(currentChar))
+  let (target = pattern.indexOf(targetChar))
+    if (target > current) target - current else (mod - current) + target
+
+p1 =
+  input.fold(Pair("r", 0), (curr, next) ->
+    Pair(next, curr.second + distanceToTarget(next, curr.first))
+  )
+
+local function maxDistFromCurrent(current: Char, availableChars: Set<Char>) =
+  let (furthestChar = availableChars.maxBy((c) -> distanceToTarget(c, current)))
+    trace(furthestChar)
+
+local p2AvailChars = input.toSet()
+
+local class Acc {
+  currentChar: Char = "r"
+  newProgram: List = List()
+  availableChars: Set<Char>
+}
+
+local p2List =
+  IntSeq(0, p2AvailChars.length - 1)
+    .fold(
+      new Acc { availableChars = p2AvailChars },
+      (curr, _) ->
+        let (charCount = input.count((c) -> c == curr.currentChar))
+        let (availChars = curr.availableChars.filter((c) -> c != curr.currentChar))
+        let (
+          nextChar =
+            if (!availChars.isEmpty)
+              maxDistFromCurrent(curr.currentChar, availChars)
+            else
+              "x"
+        )
+          new Acc {
+            currentChar = nextChar
+            newProgram = curr.newProgram + List(curr.currentChar).repeat(charCount)
+            availableChars = availChars
+          },
+    )
+
+p2 =
+  p2List.newProgram.fold(Pair("r", 0), (curr, next) ->
+    Pair(next, curr.second + distanceToTarget(next, curr.first))
+  )

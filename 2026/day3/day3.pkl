@@ -1,0 +1,91 @@
+module day3
+
+import "../lib.pkl"
+
+local input = lib.readLines(read("input"))
+// local input = lib.readLines(read("example"))
+
+class Point {
+  x: Int
+  y: Int
+}
+
+local trees: List<Point> =
+  new Listing {
+    for (h in IntSeq(0, input.length - 1)) {
+      for (w in IntSeq(0, input[h].length - 1)) {
+        when (input[h].chars[w] == "#") {
+          new Point { x = h; y = w }
+        }
+      }
+    }
+  }.toList()
+
+local candidateCorners: Map<Point, List<Point>> =
+  trees.toMap(
+    (t) -> t,
+    (t) -> trees.filter((tree) -> tree != t && (t.x == tree.x || t.y == tree.y)),
+  )
+
+local function l1(p: Point, q: Point): Int = (p.x - q.x).abs + (p.y - q.y).abs
+
+typealias Square = Set<Point>(length == 4)
+
+local squares: List<Square> =
+  candidateCorners.fold(List(), (current, t, corners) ->
+    let (
+      potentialSquares =
+        new Listing {
+          for (c1 in corners) {
+            for (c2 in corners) {
+              when (
+                (c1 != c2)
+                  && (l1(t, c1) == l1(t, c2))
+                  && ((t.x == c1.x && t.y == c2.y) || (t.y == c1.y && t.x == c2.x))
+                  && (
+                    trees.contains(new Point {
+                      x = c1.x + c2.x - t.x
+                      y = c1.y + c2.y - t.y
+                    })
+                  )
+              ) {
+                List(t, c1, c2, new Point {
+                  x = c1.x + c2.x - t.x
+                  y = c1.y + c2.y - t.y
+                }).toSet()
+              }
+            }
+          }
+        }.toList()
+    )
+    let (newSquares = potentialSquares.filter((s) -> !current.contains(s)))
+      current + newSquares
+  )
+
+p1 = squares.toSet().length
+
+local function isCorner(t: Point, t1: Point): Boolean =
+  (t1.x != t.x || t1.y != t.y)
+    && trees.contains(new Point { x = t.x - (t1.y - t.y); y = t.y + (t1.x - t.x) })
+    && trees.contains(new Point { x = t1.x - (t1.y - t.y); y = t1.y + (t1.x - t.x) })
+
+local function squareAt(t: Point, t1: Point): Square =
+  Set(
+    t,
+    t1,
+    new Point { x = t.x - (t1.y - t.y); y = t.y + (t1.x - t.x) },
+    new Point { x = t1.x - (t1.y - t.y); y = t1.y + (t1.x - t.x) },
+  )
+
+p2 =
+  (
+    new Listing {
+      for (t in trees) {
+        for (t1 in trees) {
+          when (isCorner(t, t1)) { squareAt(t, t1) }
+        }
+      }
+    }
+  )
+    .toSet()
+    .length

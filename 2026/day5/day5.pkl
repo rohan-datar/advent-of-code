@@ -1,0 +1,103 @@
+module day5
+
+import "../lib.pkl"
+
+local input = lib.readWords(read("./input"))
+// local input = lib.readWords(read("./example"))
+
+abstract class Button {
+  input: String
+  pattern: Regex
+  match: RegexMatch? = pattern.matchEntire(input)
+  isValid: Boolean = if (match != null) true else false
+  ops = match?.groups.drop(1).map((m) -> m.value.toInt())
+  abstract function apply(displayed: Int): Int
+}
+
+class Append extends Button {
+  local self = this
+  pattern = Regex(#"\[(\d+)\]"#)
+  function apply(displayed: Int) =
+    if (displayed == 0) self.ops[0] else (displayed.toString() + self.ops[0].toString()).toInt()
+}
+
+class Multiply extends Button {
+  local self = this
+  pattern = Regex(#"\[\*(\d+)]"#)
+  function apply(displayed: Int) = displayed * self.ops[0]
+}
+
+class Divide extends Button {
+  local self = this
+  pattern = Regex(#"\[/(\d+)]"#)
+  function apply(displayed: Int) = (displayed ~/ self.ops[0])
+}
+
+class Replace extends Button {
+  local self = this
+  pattern = Regex(#"\[(\d+)->(\d+)]"#)
+  function apply(displayed: Int) =
+    let (fromStr = self.ops[0].toString())
+    let (toStr = self.ops[1].toString())
+      displayed.toString().chars.map((d) -> if (d == fromStr) toStr else d).join("").toInt()
+}
+
+class Oct extends Button {
+  pattern = Regex(#"\[oct]"#)
+  function apply(displayed: Int) = octal(displayed).toInt()
+
+  local function octal(n: Int): String =
+    if (n == 0)
+      "0"
+    else if (n < 8)
+      n.toString()
+    else
+      octal(n ~/ 8) + (n % 8).toString()
+}
+
+class Backspace extends Button {
+  pattern = Regex(#"\[bksp]"#)
+  function apply(displayed: Int) =
+    if (displayed <= 9) 0 else displayed.toString().dropLast(1).toInt()
+}
+
+function parseButton(button: String): Button =
+  if (new Append { input = button }.isValid)
+    new Append { input = button }
+  else if (new Multiply { input = button }.isValid)
+    new Multiply { input = button }
+  else if (new Divide { input = button }.isValid)
+    new Divide { input = button }
+  else if (new Replace { input = button }.isValid)
+    new Replace { input = button }
+  else if (new Oct { input = button }.isValid)
+    new Oct { input = button }
+  else if (new Backspace { input = button }.isValid)
+    new Backspace { input = button }
+  else
+    throw("Invalid Button: \(input)")
+
+local buttons = input.map((button) -> parseButton(button))
+
+local function reachableFromNums(nums: Set<Int>): Set<Int> =
+  nums
+    .flatMap((n) ->
+      buttons
+        .map((b) -> b.apply(n))
+        .filter((x) -> x < 10_000)
+    )
+    .toSet()
+
+local p1ReachableStates =
+  IntSeq(1, 3).fold(List(Set(0)), (acc, _) -> acc + List(reachableFromNums(acc.last)))
+
+p1 =
+  p1ReachableStates
+    .fold(Set(), (acc, s) -> acc + s)
+    .fold(0, (sum, x) -> sum + x)
+
+function allReachableNums(nums: Set<Int>) =
+  let (allNums = reachableFromNums(nums))
+    if (allNums == nums) nums else allReachableNums(allNums)
+
+p2 = allReachableNums(Set(0)).fold(0, (sum, x) -> sum + x)

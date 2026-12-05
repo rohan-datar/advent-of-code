@@ -2,3 +2,4 @@ module lib
 
 function readLines(file: Resource): List<String> = file.text.split("\n")
 function readChars(file: Resource): List<String> = file.text.chars
+function readWords(file: Resource): List<String> = file.text.split(" ").map((w) -> w.trim())

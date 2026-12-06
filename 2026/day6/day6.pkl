@@ -1,0 +1,153 @@
+module day6
+
+import "../lib.pkl"
+
+local input = lib.readLines(read("./input"))
+// local input = lib.readLines(read("./example"))
+
+function parseLine(line: String): Map<Int, Set<Int>> =
+  let (base = line.takeWhile((c) -> c.toIntOrNull() != null).toInt())
+  let (conns = line.split("-").last.split(",").map((n) -> n.toInt()))
+    Map(base, conns.toSet()) + conns.fold(Map(), (m, n) -> m.put(n, Set(base)))
+
+local connections: Map<Int, Set<Int>> =
+  input.fold(Map(), (m, line) ->
+    let (newConnections = parseLine(line))
+    let (
+      updated =
+        newConnections.map((k, v) -> if (m.containsKey(k)) Pair(k, m[k] + v) else Pair(k, v))
+    )
+      m + updated
+  )
+
+local lightCount = connections.length
+local side: Int = IntSeq(1, lightCount).toList().find((s) -> s * s == lightCount)
+local middle: Pair<Int, Int> = Pair((side - 1) ~/ 2, (side - 1) ~/ 2)
+
+class Grid {
+  cells: Map<Pair<Int, Int>, Int> // cell -> light
+  placed: Map<Int, Pair<Int, Int>> // light -> cell
+}
+
+local function neighboursOf(c: Pair<Int, Int>): List<Pair<Int, Int>> =
+  List(
+    Pair(c.first + 1, c.second),
+    Pair(c.first - 1, c.second),
+    Pair(c.first, c.second + 1),
+    Pair(c.first, c.second - 1),
+  ).filter((p) -> p.first >= 0 && p.first < side && p.second >= 0 && p.second < side)
+
+local function fits(g: Grid, id: Int, cell: Pair<Int, Int>): Boolean =
+  let (wired = connections[id])
+    wired.every((u) ->
+      let (p = g.placed.getOrNull(u))
+        p == null || (p.first - cell.first).abs + (p.second - cell.second).abs == 1
+    )
+      && neighboursOf(cell)
+        .every((q) ->
+          let (other = g.cells.getOrNull(q))
+            other == null || wired.contains(other)
+        )
+
+local function legalCells(g: Grid, id: Int): List<Pair<Int, Int>> =
+  let (anchors = connections[id].toList().filter((u) -> g.placed.containsKey(u)))
+    if (anchors.isEmpty)
+      List()
+    else
+      neighboursOf(g.placed[anchors.first]).filter((c) -> !g.cells.containsKey(c) && fits(g, id, c))
+
+local function place(g: Grid, id: Int, cell: Pair<Int, Int>): Grid = new Grid {
+  cells = g.cells.put(cell, id)
+  placed = g.placed.put(id, cell)
+}
+
+local ids = connections.keys.toList().sort()
+
+// one sweep: put every light that has exactly one legal cell
+local function sweep(g: Grid): Grid =
+  ids.fold(g, (acc, id) ->
+    if (acc.placed.containsKey(id))
+      acc
+    else
+      let (cands = legalCells(acc, id))
+        if (cands.length != 1) acc else place(acc, id, cands.first)
+  )
+
+local function settle(g: Grid): Grid =
+  let (next = sweep(g))
+    if (next.placed.length == g.placed.length) next else settle(next)
+
+local function pickAmbiguous(g: Grid): Pair<Int, List<Pair<Int, Int>>>? =
+  ids.fold(null, (best, id) ->
+    if (best != null)
+      best
+    else if (g.placed.containsKey(id))
+      null
+    else if (!connections[id].toList().any((u) -> g.placed.containsKey(u)))
+      null
+    else
+      let (cands = legalCells(g, id))
+        if (cands.length >= 2) Pair(id, cands) else null
+  )
+
+// backtracking: first candidate that leads to a full grid wins
+local function search(g: Grid): Grid? =
+  let (s = settle(g))
+    if (s.placed.length == lightCount)
+      s
+    else
+      let (choice = pickAmbiguous(s))
+        if (choice == null)
+          null
+        else
+          choice.second.fold(null, (found, cell) ->
+            if (found != null) found else search(place(s, choice.first, cell))
+          )
+
+local corner = ids.find((id) -> connections[id].length == 2)
+local p1Full =
+  search(new Grid { cells = Map(Pair(0, 0), corner); placed = Map(corner, Pair(0, 0)) })
+
+p1 = p1Full.cells.getOrNull(middle)
+
+local function mirrored(p: Pair<Int, Int>, which: Int): Pair<Int, Int> =
+  let (x = p.first)
+  let (y = p.second)
+    if (which == 0)
+      Pair(x, y)
+    else if (which == 1)
+      Pair(x, -y)
+    else if (which == 2)
+      Pair(-x, y)
+    else if (which == 3)
+      Pair(-x, -y)
+    else if (which == 4)
+      Pair(y, x)
+    else if (which == 5)
+      Pair(y, -x)
+    else if (which == 6)
+      Pair(-y, x)
+    else
+      Pair(-y, -x)
+
+local given1 = Pair(47, 30)
+local given2 = Pair(29, 59)
+local given3 = Pair(56, 35)
+
+local function shifted(p: Pair<Int, Int>, which: Int, shift: Pair<Int, Int>): Pair<Int, Int> =
+  let (q = mirrored(p, which))
+    Pair(q.first + shift.first, q.second + shift.second)
+
+local function shiftFor(which: Int): Pair<Int, Int> =
+  let (q = mirrored(p1Full.placed[1], which))
+    Pair(given1.first - q.first, given1.second - q.second)
+
+local which: Int =
+  IntSeq(0, 7)
+    .toList()
+    .find((w) ->
+      shifted(p1Full.placed[2], w, shiftFor(w)) == given2
+        && shifted(p1Full.placed[3], w, shiftFor(w)) == given3
+    )
+
+p2 = shifted(p1Full.placed[2026], which, shiftFor(which))

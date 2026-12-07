@@ -1,0 +1,64 @@
+module day7
+
+import "../lib.pkl"
+
+local input = lib.readLines(read("./input"))
+
+abstract class Instruction {
+  locationRefs: List<String>(length <= 2)
+  offset: Pair<Int, Int>
+  coords: Pair<Int, Int>
+  input: String
+  pattern: Regex
+  match: RegexMatch? = pattern.matchEntire(input)
+  isValid: Boolean = if (match != null) true else false
+}
+
+class Direct extends Instruction {
+  local self = this
+  pattern = Regex(#"\w+ is at (\d+),(\d+)"#)
+  coords = Pair(self.match?.groups[1].value.toInt(), self.match?.groups[2].value.toInt())
+}
+
+class Offset extends Instruction {
+  local self = this
+  pattern = Regex(#"\w+ is ([+-]\d+),([+-]\d+) from (\w+)"#)
+  locationRefs = List(self.match?.groups[3].value)
+  offset = Pair(self.match?.groups[1].value.toInt(), self.match?.groups[2].value.toInt())
+}
+
+class Between extends Instruction {
+  local self = this
+  pattern = Regex(#"\w+ is between (\w+) and (\w+)"#)
+  locationRefs = List(self.match?.groups[1].value, self.match?.groups[2].value)
+}
+
+function parseInstruction(ins: String): Pair<String, Instruction> =
+  let (label = ins.split(" ").first)
+    if (new Direct { input = ins }.isValid)
+      Pair(label, new Direct { input = ins })
+    else if (new Offset { input = ins }.isValid)
+      Pair(label, new Offset { input = ins })
+    else if (new Between { input = ins }.isValid)
+      Pair(label, new Between { input = ins })
+    else
+      throw("Invalid Instruction: \(input)")
+
+local allInstructions: Map<String, Instruction> =
+  input.fold(Map(), (m, ins) -> let (parsed = parseInstruction(ins)) m.put(parsed.key, parsed.value))
+
+function getCoords(instructions: Map<String, Instruction>, target: String): Pair<Int, Int> =
+  let (ins = instructions[target])
+    if (ins is Direct)
+      ins.coords
+    else if (ins is Offset)
+      let (base = getCoords(instructions, ins.locationRefs[0]))
+        Pair(base.first + ins.offset.first, base.second + ins.offset.second)
+    else if (ins is Between)
+      let (x = getCoords(instructions, ins.locationRefs[0]))
+      let (y = getCoords(instructions, ins.locationRefs[1]))
+        Pair((x.first + y.first) ~/ 2, (x.second + y.second) ~/ 2)
+    else
+      throw("Something went wrong invalid instruction: \(ins)")
+
+p1 = getCoords(allInstructions, "SHOVEL")

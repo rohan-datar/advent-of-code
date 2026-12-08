@@ -1,0 +1,43 @@
+module day8
+
+import "../lib.pkl"
+
+local input = lib.readLines(read("./input"))
+// local input = lib.readLines(read("./example"))
+
+seed = input[0].split(": ").last
+start = input[1].split(": ").last.toInt()
+length = input[2].split(": ").last.toInt()
+
+function buildPassword(password: String, minLength: Int, i: Int) =
+  if (password.length >= minLength)
+    password
+  else
+    let (base = i - 1)
+    let (newSegment = password.substring(base, base + i))
+      buildPassword(password + newSegment.reverse(), minLength, i + 1)
+
+local fullGenerated = buildPassword(seed, start + length, 1)
+
+p1 = fullGenerated.substring(start - 1, (start - 1) + length)
+
+// P2
+local p2Start = start + 100_000_000_000_000
+
+// Since step N appends N characters,
+// at step N the length of the string is N*(N+1)/2 + seed
+local function stringLength(n: Int): Int = seed.length + n * (n + 1) ~/ 2
+
+local function minSteps(p: Int): Int =
+  // 15M since we don't have tail call optimization and the steps for our input ~14.2M
+  IntSeq(0, 15_000_000).fold(0, (n, _) -> if (stringLength(n) > p) n else n + 1)
+
+local function charAt(p: Int): String =
+  if (p < seed.length)
+    seed[p]
+  else
+    let (k = minSteps(p))
+    let (blockStart = stringLength(k - 1))
+      charAt(2 * k - 2 - (p - blockStart))
+
+p2 = IntSeq(p2Start - 1, p2Start - 2 + length).fold("", (acc, i) -> acc + charAt(i))

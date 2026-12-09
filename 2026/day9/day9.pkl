@@ -1,0 +1,117 @@
+module day9
+
+import "../lib.pkl"
+// Self import to circumvent pkl's const restrictions
+import "day9.pkl" as day9module
+
+local input = lib.readLines(read("./input"))
+
+height = input.length
+width = input[0].length
+
+class Point {
+  x: Int
+  y: Int
+}
+
+local pointAt: Map<Int, Point> =
+  IntSeq(0, height - 1)
+    .fold(Map(), (points, y) ->
+      IntSeq(0, width - 1).fold(points, (row, x) -> row.put(y * width + x, day9module.Point(x, y)))
+    )
+
+function Point(coordinateX: Int, coordinateY: Int) = new Point { x = coordinateX; y = coordinateY }
+
+const joinsUp: Set<Char> = Set("|", "L", "J")
+const joinsDown: Set<Char> = Set("|", "7", "F")
+const joinsLeft: Set<Char> = Set("-", "7", "J")
+const joinsRight: Set<Char> = Set("-", "F", "L")
+
+class Shape {
+  tile: Char
+  joins: Set<String>
+  microseconds: Int
+}
+
+const shapes: List<Shape> =
+  List(
+    new Shape { tile = "|"; joins = Set("up", "down"); microseconds = 2 },
+    new Shape { tile = "-"; joins = Set("left", "right"); microseconds = 3 },
+    new Shape { tile = "F"; joins = Set("down", "right"); microseconds = 5 },
+    new Shape { tile = "7"; joins = Set("down", "left"); microseconds = 7 },
+    new Shape { tile = "L"; joins = Set("up", "right"); microseconds = 11 },
+    new Shape { tile = "J"; joins = Set("up", "left"); microseconds = 13 },
+  )
+
+const microsecondsByTile: Map<Char, Int> =
+  shapes.fold(Map(), (table, shape) -> table.put(shape.tile, shape.microseconds))
+
+class Surroundings {
+  up: Char?
+  down: Char?
+  left: Char?
+  right: Char?
+}
+
+function tileAt(board: Map<Point, Char>, x: Int, y: Int): Char? =
+  if (x < 0 || y < 0 || x >= width || y >= height)
+    null
+  else
+    board.getOrNull(pointAt[y * width + x])
+
+function surroundingsOf(board: Map<Point, Char>, loc: Point): Surroundings = new Surroundings {
+  up = tileAt(board, loc.x, loc.y - 1)
+  down = tileAt(board, loc.x, loc.y + 1)
+  left = tileAt(board, loc.x - 1, loc.y)
+  right = tileAt(board, loc.x + 1, loc.y)
+}
+
+function sideFits(tile: Char?, joined: Boolean, wiresBack: Boolean): Boolean =
+  if (joined)
+    tile != null && tile != "#" && (tile == "." || wiresBack)
+  else
+    !wiresBack
+
+function shapeFits(around: Surroundings, shape: Shape): Boolean =
+  sideFits(around.up, shape.joins.contains("up"), joinsDown.contains(around.up ?? " "))
+    && sideFits(around.down, shape.joins.contains("down"), joinsUp.contains(around.down ?? " "))
+    && sideFits(around.left, shape.joins.contains("left"), joinsRight.contains(around.left ?? " "))
+    && sideFits(
+      around.right,
+      shape.joins.contains("right"),
+      joinsLeft.contains(around.right ?? " "),
+    )
+
+function deducedTile(board: Map<Point, Char>, loc: Point): Char? =
+  let (around = surroundingsOf(board, loc))
+  let (candidates = shapes.filter((shape) -> shapeFits(around, shape)))
+    if (candidates.length == 1) candidates[0].tile else null
+
+local board: Map<Point, Char> =
+  new Mapping {
+    for (y in IntSeq(0, height - 1)) {
+      for (x in IntSeq(0, width - 1)) {
+        [Point(x, y)] = input[y].chars[x]
+      }
+    }
+  }.toMap()
+
+function solve(current: Map<Point, Char>): Map<Point, Char> =
+  let (damaged = current.keys.toList().filter((loc) -> current[loc] == "."))
+  let (
+    next =
+      damaged.fold(current, (board, loc) ->
+        let (tile = deducedTile(board, loc))
+          if (tile == null) board else board.put(loc, tile)
+      )
+  )
+    if (next == current) next else solve(next)
+
+function printTime(tile: Char, loc: Point): Int =
+  microsecondsByTile[tile] * (1 + loc.y + 1000 * loc.x)
+
+p1 =
+  solve(board)
+    .fold(0, (total, loc, tile) ->
+      if (tile == "." || tile == "#") total else total + printTime(tile, loc)
+    )

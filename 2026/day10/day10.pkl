@@ -1,0 +1,113 @@
+module day10
+
+local regions: List<List<String>> =
+  read("./input").text
+    .split("\n\n")
+    .map((block) -> block.split("\n").filter((line) -> line.length > 0))
+    .filter((block) -> !block.isEmpty)
+
+function findTiles(region: List<String>, wanted: String): List<Pair<Int, Int>> =
+  new Listing {
+    for (y in IntSeq(0, region.length - 1)) {
+      for (x in IntSeq(0, region[y].chars.length - 1)) {
+        when (region[y].chars[x] == wanted) {
+          Pair(x, y)
+        }
+      }
+    }
+  }.toList()
+
+function findRobots(region: List<String>) = findTiles(region, "@")
+function findShelters(region: List<String>) = findTiles(region, "S")
+
+local function walkable(region: List<String>, p: Pair<Int, Int>): Boolean =
+  p.second >= 0
+    && p.second < region.length
+    && p.first >= 0
+    && p.first < region[p.second].length
+    && region[p.second].chars[p.first] != "#"
+
+local function around(region: List<String>, p: Pair<Int, Int>): List<Pair<Int, Int>> =
+  List(
+    Pair(p.first + 1, p.second),
+    Pair(p.first - 1, p.second),
+    Pair(p.first, p.second + 1),
+    Pair(p.first, p.second - 1),
+  ).filter((q) -> walkable(region, q))
+
+local function spread(
+  region: List<String>,
+  frontier: Set<Pair<Int, Int>>,
+  known: Map<Pair<Int, Int>, Int>,
+  depth: Int,
+): Map<Pair<Int, Int>, Int> =
+  if (frontier.isEmpty)
+    known
+  else
+    let (
+      next =
+        frontier
+          .flatMap((p) -> around(region, p))
+          .toSet()
+          .filter((q) -> !known.containsKey(q))
+    )
+      spread(
+        region,
+        next,
+        next.fold(known, (distances, q) -> distances.put(q, depth + 1)),
+        depth + 1,
+      )
+
+function distancesFrom(region: List<String>, start: Pair<Int, Int>): Map<Pair<Int, Int>, Int> =
+  spread(region, Set(start), Map(start, 0), 0)
+
+local function bitCount(mask: Int, bits: Int): Int =
+  IntSeq(0, bits - 1).toList().count((bit) -> mask.shr(bit).and(1) == 1)
+
+function cheapestAssignment(cost: List<List<Int?>>): Int =
+  let (n = cost.length)
+  let (full = (1).shl(n) - 1)
+  let (
+    best =
+      IntSeq(0, full)
+        .fold(Map(0, 0), (table, used) ->
+          if (!table.containsKey(used))
+            table
+          else
+            let (robot = bitCount(used, n))
+              if (robot == n)
+                table
+              else
+                IntSeq(0, n - 1)
+                  .fold(table, (acc, shelter) ->
+                    let (reached = cost[robot][shelter])
+                      if (used.shr(shelter).and(1) != 0 || reached == null)
+                        acc
+                      else
+                        let (next = used.or((1).shl(shelter)))
+                        let (candidate = acc[used] + reached!!)
+                          if (acc.getOrNull(next) != null && acc[next] <= candidate)
+                            acc
+                          else
+                            acc.put(next, candidate)
+                  )
+        )
+  )
+    best[full]
+
+function fewestInstructions(region: List<String>): Int =
+  let (robots = findRobots(region))
+  let (shelters = findShelters(region))
+  let (
+    cost =
+      robots.map((robot) ->
+        let (distances = distancesFrom(region, robot))
+          shelters.map((shelter) -> distances.getOrNull(shelter))
+      )
+  )
+    cheapestAssignment(cost)
+
+p1 =
+  regions
+    .map((region) -> fewestInstructions(region))
+    .fold(1, (product, n) -> product * n)

@@ -1,0 +1,145 @@
+module day11
+
+import "../lib.pkl"
+
+local input = lib.readLines(read("./input"))
+// local input = lib.readLines(read("./example"))
+
+const target = 2026
+
+typealias Operator = "+" | "-"
+typealias Comparator = "<" | ">"
+
+class Op {
+  op: Operator
+  value: Int
+
+  function apply(acc: Int): Int =
+    if (op == "+") acc + value else if (op == "-") value - acc else throw("invalid operator: \(op)")
+
+  // `acc = X - acc` is its own inverse; `acc = acc + X` undoes by subtracting X
+  function inverse(acc: Int): Int =
+    if (op == "+") acc - value else if (op == "-") value - acc else throw("invalid operator: \(op)")
+}
+
+class Cond {
+  cmp: Comparator
+  bound: Int
+
+  function check(acc: Int): Boolean =
+    if (cmp == ">")
+      acc > bound
+    else if (cmp == "<")
+      acc < bound
+    else
+      throw("invalid comparator: \(cmp)")
+}
+
+class Instruction {
+  op: Op
+  cond: Cond?
+
+  function calculate(acc: Int): Int = if (cond == null || cond.check(acc)) op.apply(acc) else acc
+
+  function invert(acc: Int): List<Int> =
+    List(op.inverse(acc), acc).filter((before) -> calculate(before) == acc)
+}
+
+function parseInstruction(ins: String): Instruction =
+  let (words = ins.split(" "))
+  let (
+    operation =
+      let (operator = words.find((w) -> w is Operator))
+      let (
+        v =
+          if (operator == "+")
+            words[words.indexOf(operator) + 1].toInt()
+          else
+            words[words.indexOf(operator) - 1].toInt()
+      )
+        new Op { op = operator as Operator; value = v }
+  )
+  let (
+    condition =
+      let (comparator = words.findOrNull((w) -> w is Comparator))
+        if (comparator == null)
+          null
+        else
+          let (v = words[words.indexOf(comparator) + 1].toInt())
+            new Cond { cmp = comparator as Comparator; bound = v }
+  )
+    new Instruction { op = operation; cond = condition }
+
+local instructions = input.map((l) -> parseInstruction(l))
+
+p1 = instructions.fold(target, (acc, i) -> i.calculate(acc))
+
+local function smaller(a: Int, b: Int): Int = if (a < b) a else b
+local function larger(a: Int, b: Int): Int = if (a > b) a else b
+
+local function appliedBefore(interval: Pair<Int, Int>, instruction: Instruction): Pair<Int, Int> =
+  let (value = instruction.op.value)
+    if (instruction.op.op == "+")
+      Pair(interval.first - value, interval.second - value) // shift back
+    else
+      Pair(value - interval.second, value - interval.first) // mirror: ends swap
+
+// the values just before `instruction` that land inside `interval`
+local function valuesBefore(
+  interval: Pair<Int, Int>,
+  instruction: Instruction,
+): List<Pair<Int, Int>> =
+  let (cond = instruction.cond)
+    if (cond == null)
+      List(appliedBefore(interval, instruction))
+    else
+      let (applied = appliedBefore(interval, instruction))
+      // `acc < bound` passes below the bound, `acc > bound` from one past it; the
+      // boundary itself fails the test, so it belongs to the pass-through branch
+      let (passesBelow = cond.cmp == "<")
+      let (
+        keptApplied =
+          if (passesBelow)
+            Pair(applied.first, smaller(applied.second, cond.bound - 1))
+          else
+            Pair(larger(applied.first, cond.bound + 1), applied.second)
+      )
+      let (
+        keptThrough =
+          if (passesBelow)
+            Pair(larger(interval.first, cond.bound), interval.second)
+          else
+            Pair(interval.first, smaller(interval.second, cond.bound))
+      )
+        List(keptApplied, keptThrough).filter((range) -> range.first <= range.second)
+
+// sort and glue intervals that overlap or touch: merging loses nothing, and it keeps
+// the list from fragmenting into millions of one-value pieces
+local function mergeIntervals(intervals: List<Pair<Int, Int>>): List<Pair<Int, Int>> =
+  intervals
+    .filter((range) -> range.first <= range.second)
+    .sortWith((a, b) -> a.first < b.first || (a.first == b.first && a.second < b.second))
+    .fold(List(), (merged, next) ->
+      if (merged.isEmpty)
+        List(next)
+      else
+        let (previous = merged.last)
+          if (next.first <= previous.second + 1)
+            merged.dropLast(1) + List(Pair(previous.first, larger(previous.second, next.second)))
+          else
+            merged + List(next)
+    )
+
+local reachable: List<Pair<Int, Int>> =
+  IntSeq(0, instructions.length - 1)
+    .fold(List(Pair(target, target)), (ranges, step) ->
+      let (instruction = instructions[instructions.length - 1 - step])
+        mergeIntervals(ranges.flatMap((interval) -> valuesBefore(interval, instruction)))
+    )
+
+p2 =
+  IntSeq(0, reachable.length - 1)
+    .fold(0, (total, index) ->
+      let (range = reachable[index])
+        total + range.second - range.first + 1
+    )

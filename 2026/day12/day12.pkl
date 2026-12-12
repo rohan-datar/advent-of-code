@@ -1,0 +1,298 @@
+module day12
+
+import "../lib.pkl"
+
+local input = lib.readLines(read("./input"))
+
+local lines: List<String> = input.filter((line) -> line.length > 0)
+
+class Room {
+  names: List<String>
+  floor: List<String>
+}
+
+local tileSize: Int = lines[1].length
+
+local rooms: Map<String, Room> =
+  let (stride = 1 + 2 * tileSize)
+    IntSeq(0, lines.length ~/ stride - 1)
+      .fold(Map(), (found, index) ->
+        let (start = index * stride)
+          found.put(lines[start].split("\"").getOrNull(1) ?? "", new Room {
+            names = lines.drop(start + 1).take(tileSize)
+            floor = lines.drop(start + 1 + tileSize).take(tileSize)
+          })
+      )
+
+const top = 0
+const bottom = 1
+const left = 2
+const right = 3
+
+const unreachable = 1000000000000000000
+
+typealias Openings = List<List<Int>>
+
+local function openingCells(): List<Pair<Int, Int>> =
+  let (middle = tileSize ~/ 2)
+    List(
+      Pair(middle, 0),
+      Pair(middle, tileSize - 1),
+      Pair(0, middle),
+      Pair(tileSize - 1, middle),
+    )
+
+local function isFloor(floor: List<String>, at: Pair<Int, Int>): Boolean =
+  at.second >= 0
+    && at.second < tileSize
+    && at.first >= 0
+    && at.first < tileSize
+    && floor[at.second].substring(at.first, at.first + 1) == "."
+
+local function stepsInside(
+  floor: List<String>,
+  frontier: List<Pair<Int, Int>>,
+  known: Map<Pair<Int, Int>, Int>,
+  depth: Int,
+): Map<Pair<Int, Int>, Int> =
+  if (frontier.isEmpty)
+    known
+  else
+    let (
+      next =
+        frontier
+          .flatMap((at) ->
+            List(
+              Pair(at.first + 1, at.second),
+              Pair(at.first - 1, at.second),
+              Pair(at.first, at.second + 1),
+              Pair(at.first, at.second - 1),
+            )
+          )
+          .filter((at) -> isFloor(floor, at) && !known.containsKey(at))
+          .toSet()
+          .toList()
+    )
+      stepsInside(
+        floor,
+        next,
+        next.fold(known, (table, at) -> table.put(at, depth + 1)),
+        depth + 1,
+      )
+
+local function openingsOfFloor(floor: List<String>): Openings =
+  let (cells = openingCells())
+  let (fromEach = cells.map((cell) -> stepsInside(floor, List(cell), Map(cell, 0), 0)))
+    cells.foldIndexed(List(), (row, table, _) ->
+      table + List(cells.map((other) -> fromEach[row].getOrNull(other) ?? unreachable))
+    )
+
+local function openingsAt(nameGrid: List<String>, inner: Map<String, Openings>, node: Int): Openings =
+  let (tile = node ~/ 4)
+  let (column = tile % tileSize)
+  let (row = tile ~/ tileSize)
+  let (name = nameGrid[row].substring(column, column + 1))
+    inner[name] ?? throw("room \(name) does not appear in the schematic")
+
+local function edgesOf(
+  nameGrid: List<String>,
+  inner: Map<String, Openings>,
+  node: Int,
+): List<Pair<Int, Int>> =
+  let (tile = node ~/ 4)
+  let (opening = node % 4)
+  let (column = tile % tileSize)
+  let (row = tile ~/ tileSize)
+  let (matrix = openingsAt(nameGrid, inner, node))
+  let (
+    inside =
+      IntSeq(0, 3)
+        .toList()
+        .flatMap((other) ->
+          let (cost = matrix[opening][other])
+            if (cost >= unreachable) List() else List(Pair(tile * 4 + other, cost))
+        )
+  )
+  let (
+    across =
+      if (opening == right && column + 1 < tileSize)
+        List(Pair((tile + 1) * 4 + left, 1))
+      else if (opening == left && column > 0)
+        List(Pair((tile - 1) * 4 + right, 1))
+      else if (opening == bottom && row + 1 < tileSize)
+        List(Pair((tile + tileSize) * 4 + top, 1))
+      else if (opening == top && row > 0)
+        List(Pair((tile - tileSize) * 4 + bottom, 1))
+      else
+        List()
+  )
+    inside + across
+
+class Heap {
+  items: Map<Int, Pair<Int, Int>>
+  slots: Map<Int, Int>
+  size: Int
+}
+
+local emptyHeap: Heap = new Heap { items = Map(); slots = Map(); size = 0 }
+
+function swim(heap: Heap, slot: Int): Heap =
+  if (slot == 0)
+    heap
+  else
+    let (parent = (slot - 1) ~/ 2)
+    let (here = heap.items[slot])
+    let (above = heap.items[parent])
+      if (above.first <= here.first)
+        heap
+      else
+        swim(
+          new Heap {
+            items = heap.items.put(slot, above).put(parent, here)
+            slots = heap.slots.put(here.second, parent).put(above.second, slot)
+            size = heap.size
+          },
+          parent,
+        )
+
+function push(heap: Heap, distance: Int, node: Int): Heap =
+  let (slot = heap.size)
+    swim(
+      new Heap {
+        items = heap.items.put(slot, Pair(distance, node))
+        slots = heap.slots.put(node, slot)
+        size = heap.size + 1
+      },
+      slot,
+    )
+
+function sink(heap: Heap, slot: Int): Heap =
+  let (child = 2 * slot + 1)
+    if (child >= heap.size)
+      heap
+    else
+      let (other = child + 1)
+      let (
+        smallest =
+          if (other < heap.size && heap.items[other].first < heap.items[child].first)
+            other
+          else
+            child
+      )
+      let (here = heap.items[slot])
+      let (below = heap.items[smallest])
+        if (here.first <= below.first)
+          heap
+        else
+          sink(
+            new Heap {
+              items = heap.items.put(slot, below).put(smallest, here)
+              slots = heap.slots.put(here.second, smallest).put(below.second, slot)
+              size = heap.size
+            },
+            smallest,
+          )
+
+function pop(heap: Heap): Pair<Heap, Pair<Int, Int>?> =
+  if (heap.size == 0)
+    Pair(heap, null)
+  else if (heap.size == 1)
+    Pair(emptyHeap, heap.items[0])
+  else
+    let (smallest = heap.items[0])
+    let (lastSlot = heap.size - 1)
+    let (last = heap.items[lastSlot])
+      Pair(
+        sink(
+          new Heap {
+            items = heap.items.remove(lastSlot).put(0, last)
+            slots = heap.slots.remove(smallest.second).put(last.second, 0)
+            size = heap.size - 1
+          },
+          0,
+        ),
+        smallest,
+      )
+
+class Dijkstra {
+  best: Map<Int, Int>
+  heap: Heap
+}
+
+function relaxEdges(
+  nameGrid: List<String>,
+  inner: Map<String, Openings>,
+  state: Dijkstra,
+  node: Int,
+): Dijkstra =
+  let (reached = state.best[node])
+    edgesOf(nameGrid, inner, node)
+      .fold(state, (current, edge) ->
+        let (candidate = reached + edge.second)
+          if ((current.best.getOrNull(edge.first) ?? unreachable) <= candidate)
+            current
+          else
+            new Dijkstra {
+              best = current.best.put(edge.first, candidate)
+              heap = push(current.heap, candidate, edge.first)
+            })
+
+local function distancesFrom(
+  nameGrid: List<String>,
+  inner: Map<String, Openings>,
+  source: Int,
+): Map<Int, Int> =
+  let (nodes = tileSize * tileSize * 4)
+    IntSeq(0, nodes)
+      .fold(
+        new Dijkstra { best = Map(source, 0); heap = push(emptyHeap, 0, source) },
+        (state, _) ->
+          let (popped = pop(state.heap))
+            if (popped.second == null)
+              state
+            else
+              let (entry = popped.second!!)
+                if ((state.best.getOrNull(entry.second) ?? unreachable) < entry.first)
+                  new Dijkstra { best = state.best; heap = popped.first }
+                else
+                  relaxEdges(
+                    nameGrid,
+                    inner,
+                    new Dijkstra {
+                      best = state.best
+                      heap = popped.first
+                    },
+                    entry.second,
+                  ),
+      )
+      .best
+
+local function compose(nameGrid: List<String>, inner: Map<String, Openings>): Openings =
+  let (middle = tileSize ~/ 2)
+  let (
+    anchors =
+      List(
+        middle * 4 + top,
+        ((tileSize - 1) * tileSize + middle) * 4 + bottom,
+        (middle * tileSize) * 4 + left,
+        (middle * tileSize + tileSize - 1) * 4 + right,
+      )
+  )
+  let (fromEach = anchors.map((anchor) -> distancesFrom(nameGrid, inner, anchor)))
+    anchors.foldIndexed(List(), (row, table, _) ->
+      table + List(anchors.map((other) -> fromEach[row].getOrNull(other) ?? unreachable))
+    )
+
+local expansions: Int = 9
+
+local levels: List<Map<String, Openings>> =
+  IntSeq(0, expansions - 1)
+    .fold(List(rooms.map((name, room) -> Pair(name, openingsOfFloor(room.floor))).toMap()), (
+      tables,
+      _,
+    ) ->
+      let (previous = tables.last)
+        tables + List(rooms.map((name, room) -> Pair(name, compose(room.names, previous))).toMap())
+    )
+
+p1 = levels.last["T"][right][left]
